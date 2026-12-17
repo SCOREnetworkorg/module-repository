@@ -1,0 +1,13 @@
+Variable,Description
+event,Tournament name.
+tour,"ATP, WTA, combined for the Grand Slams (one row for both tours), or team for team events."
+season,Year the event was played.
+surface,"Hard, Hard (indoor), Clay or Grass."
+line_calling,"How lines were called: line_judges, challenge_system, elc_some_courts, elc_all_courts or unknown."
+elc_system,"The electronic system named by the source (Hawk-Eye, Hawk-Eye Live, FoxTenn or Bolt6). Blank when none is named."
+challenge_review,"yes, no or unknown: could players challenge a call or ask for a review?"
+notes,A short plain note on the row.
+source_url,The page that supports the row.
+source_title,The title of that page. A wire service credit sometimes follows in brackets.
+source_date,"Publication date on the source page, as YYYY-MM-DD. Blank when no date can be trusted."
+confidence,"confirmed, inferred or unknown."
