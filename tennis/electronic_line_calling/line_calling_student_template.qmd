@@ -1,0 +1,149 @@
+---
+title: "Two-Way Tables, Adoption Curves and Missing Data: Electronic Line Calling in Tennis"
+subtitle: "Student template"
+author: "Your name here"
+format:
+  html:
+    toc: true
+    toc-location: left
+---
+
+# Introduction
+
+Live electronic line calling (ELC) uses cameras to track the ball and an automated voice to make every call, with no human line judges. It has spread quickly across professional tennis. In this lab you will measure that shift. Then you will deal with a harder fact: the historical record is uneven, and for some events and seasons there is no trusted source.
+
+Answer each exercise in this document. Write your code in the empty chunks and your explanations in the text. Your deliverable is the rendered `.html` from this `.qmd`.
+
+::: {.callout-note title="Learning Objectives"}
+By the end of this module, you will be able to:
+
+-   Build a two-way table of two categorical variables and read proportions from it
+-   Compare groups with proportions and a chi-square test of association
+-   Plot a proportion over time to show an adoption curve
+-   Describe how missing and uncertain values are coded in a real dataset
+-   Run a sensitivity analysis and report the range of plausible answers
+:::
+
+# Getting started
+
+Run this chunk to load the `tidyverse` package and the data. Each row is one event, in one season, for one tour.
+
+```{r setup, warning = FALSE, message = FALSE}
+library(tidyverse)
+
+lc <- read_csv("line_calling.csv")
+glimpse(lc)
+```
+
+The two columns we use most are `line_calling` (how lines were called: `line_judges`, `challenge_system`, `elc_some_courts`, `elc_all_courts` or `unknown`) and `confidence` (`confirmed`, `inferred` or `unknown`). Every `unknown` confidence row has `line_calling` set to `unknown`.
+
+This chunk adds two helper columns: `full_elc` (did the event call every line electronically?) and `known` (is the line-calling value known at all?).
+
+```{r}
+lc <- lc |>
+  mutate(
+    full_elc = line_calling == "elc_all_courts",
+    known    = line_calling != "unknown"
+  )
+```
+
+# Part 1: Two-way tables and proportions
+
+Cross `line_calling` with `tour` in a two-way table. Then build a cleaner table of the share on full electronic calling by tour, using only rows where the value is known.
+
+```{r}
+# Your code here.
+# Hint: count(tour, full_elc) then pivot_wider, on the rows where `known` is TRUE.
+
+```
+
+::: {.callout-note title="Exercise 1"}
+a. What proportion of ATP events with a known value used full electronic calling? What about WTA events?
+
+b. These are proportions computed within each tour. Why is comparing raw counts misleading here?
+
+c. The `team` group has a total of 1 known event. Why be careful drawing a conclusion about team events?
+
+*Your answers:*
+:::
+
+Test whether full electronic calling is associated with the tour. Drop the `team` group (only one known row) and run a chi-square test of association on the other three tours.
+
+```{r}
+# Your code here.
+# Hint: filter to known rows and tour != "team", then table(full_elc, tour) and chisq.test().
+
+```
+
+::: {.callout-note title="Exercise 2"}
+a. State the null and alternative hypotheses in words.
+
+b. Report the test statistic, degrees of freedom and p-value.
+
+c. What do you conclude? Give one reason to be cautious, given how the data was collected.
+
+*Your answers:*
+:::
+
+# Part 2: The adoption curve over time
+
+Compute and plot the share of events on full electronic calling by season. Do it two ways: across all rows, and across only the rows with a known value.
+
+```{r}
+# Your code here: the all-rows share by season, with a line plot.
+
+```
+
+```{r}
+# Your code here: the known-rows share by season, with a line plot.
+
+```
+
+::: {.callout-note title="Exercise 3"}
+a. What was the share of full electronic calling in 2017? In 2026 (use the known-rows table)?
+
+b. The two plots differ for 2022 to 2024. Why does the all-rows plot dip there and the known-rows plot does not?
+
+c. Which plot would you show a reader, and what would you tell them about the rows you left out?
+
+*Your answers:*
+:::
+
+# Part 3: What to do with the missing rows
+
+The `unknown` rows are missing data. Dropping them is a complete-case analysis, which assumes the known rows stand in for the unknown ones. A sensitivity analysis recomputes the result under the extreme assumptions instead.
+
+For one season, compute the share of full electronic calling three ways. First, drop the unknown rows, a complete-case analysis. Then count every unknown as not full electronic, a lower bound. Then count every unknown as full electronic, an upper bound.
+
+```{r}
+# Your code here. A helper function that takes a season and returns the three
+# shares, plus the counts, is a good approach. Try it for 2024 and for 2026.
+
+```
+
+::: {.callout-note title="Exercise 4"}
+a. Write the 2024 share as a single range, from lower to upper bound. How many percentage points wide is it?
+
+b. Do the same for 2026. Why is the 2026 range so much narrower?
+
+c. A reporter asks for "the percentage of top tennis events using electronic line calling in 2024". Give an answer you could defend in one sentence.
+
+*Your answers:*
+:::
+
+::: {.callout-note title="Exercise 5"}
+Build a table of the bounds for every season from 2017 to 2026. Then plot the complete-case curve with a band for the lower and upper bounds. Which seasons are well pinned down, and which are not? Explain what the width of the band tells you.
+
+*Your code and answer:*
+:::
+
+```{r}
+# Your code here.
+
+```
+
+# Conclusion
+
+Write two or three sentences on what you found. Cover how adoption changed over time, whether it differed by tour, and how much your single-season figures depend on the missing rows.
+
+*Your conclusion:*

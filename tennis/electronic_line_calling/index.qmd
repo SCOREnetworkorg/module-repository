@@ -1,0 +1,376 @@
+---
+title: "Two-Way Tables, Adoption Curves and Missing Data: Electronic Line Calling in Tennis"
+author:
+  - name: Live Tennis API
+    url: https://livetennisapi.com
+date: December 17, 2026
+image: ../../_img/default_thumbnail.png
+format:
+  html:
+    self-contained-math: true
+    toc: true
+    toc-location: left
+description: Using the spread of electronic line calling across professional tennis to teach two-way tables, proportions, an adoption curve over time, and a sensitivity analysis for missing and uncertain data.
+categories:
+  - Two-way tables
+  - Proportions
+  - Data visualization
+  - Missing data
+  - Chi-square test for association
+callout-icon: false
+---
+
+::: {.callout-note collapse="true" title="Facilitation notes" appearance="minimal"}
++ This module suits an in-class lab or a take-home assignment in an introductory statistics or data science course. It assumes students have met proportions and two-way tables, and have seen a little R. No prior work on missing data is needed.
+
++ The statistical topics are two-way tables, proportions, a time plot, a chi-square test of association, and a short sensitivity analysis for missing data. The sports question is how fast electronic line calling replaced human line judges, and how we handle the gaps in the record.
+
++ Students should get the data file and the student Quarto template. Their deliverable is the rendered `.html` from their own `.qmd`, with the exercises answered.
+
+  + [data](line_calling.csv)
+  + [Student Quarto template](line_calling_student_template.qmd)
+
++ This instructor copy shows worked code and output for every exercise. The student template leaves the exercises open.
+
++ The data is published by Live Tennis API under CC BY 4.0. The full source list, method and known gaps are in the [dataset repository](https://github.com/livetennisapi/tennis-line-calling).
+:::
+
+# Introduction
+
+For most of tennis history, a human line judge called whether a ball landed in or out, and players could argue. That job is disappearing. Live electronic line calling (ELC) uses cameras to track the ball and an automated voice to make every call, with no line judges on court.
+
+The change has been quick and recent. Every ATP Tour event has used full electronic calling since the start of 2025. Three of the four Grand Slams now call every line electronically, with Roland Garros the one holdout on clay. A decade ago almost no event worked this way.
+
+In this module you will measure that shift. You will build two-way tables to compare the tours and plot the adoption curve season by season. Then you will face a problem that is easy to ignore. The historical record is uneven, and for some events and seasons we have a clear source. For others we have only a tour-wide rule, or nothing we trust. You will see how the answer to "how common was electronic calling?" depends on what you do with those gaps.
+
+::: {.callout-note title="Learning Objectives" appearance="minimal"}
+By the end of this module, you will be able to:
+
+-   Build a two-way table of two categorical variables in R and read row and column proportions from it
+
+-   Compare groups with proportions and a chi-square test of association
+
+-   Plot a proportion over time to show an adoption curve
+
+-   Describe how missing and uncertain values are coded in a real dataset
+
+-   Run a sensitivity analysis: recompute a result under different assumptions about the missing values, and report the range of plausible answers
+:::
+
+::: {.callout-caution title="Research questions"}
+During this lab you will work on three questions:
+
++ Did the tours adopt full electronic calling at the same pace?
++ How did the share of events on full electronic calling change from 2017 to 2026?
++ How much does that answer depend on how we treat the events with no trusted source?
+:::
+
+# Getting started: the data
+
+The first step is to load the `tidyverse` package and the line-calling data.
+
+```{r setup, warning = FALSE, message = FALSE}
+library(tidyverse)
+
+lc <- read_csv("line_calling.csv")
+```
+
+Each row is one event, in one season, for one tour. Let us glimpse it.
+
+```{r}
+glimpse(lc)
+```
+
+There are 278 rows. The two columns we lean on most are `line_calling`, which says how lines were called, and `confidence`, which says how sure we are.
+
+## What the key columns mean
+
+`line_calling` takes five values:
+
+- `line_judges`: human line judges, no electronic challenge.
+- `challenge_system`: line judges, with an electronic review players could request.
+- `elc_some_courts`: electronic calling on some courts, line judges on others.
+- `elc_all_courts`: electronic calling on every court, no line judges.
+- `unknown`: no trusted source was found for that row.
+
+`confidence` takes three values: `confirmed`, `inferred` and `unknown`. A `confirmed` row has a source published during or after the event. An `inferred` row rests on a tour-wide rule or a pre-event announcement. An `unknown` row has no supporting source, and every `unknown` row has `line_calling` set to `unknown` as well.
+
+Let us count both columns.
+
+```{r}
+lc |> count(line_calling, sort = TRUE)
+lc |> count(confidence, sort = TRUE)
+```
+
+So 107 of the 278 rows are `elc_all_courts`, and 78 rows are `unknown`. Those 78 unknown rows are the missing data we return to in Part 3.
+
+For most of this lab it helps to have one plain yes-or-no variable: did the event call every line electronically? We also mark whether a row's line-calling value is known at all.
+
+```{r}
+lc <- lc |>
+  mutate(
+    full_elc = line_calling == "elc_all_courts",
+    known    = line_calling != "unknown"
+  )
+```
+
+# Part 1: Two-way tables and proportions
+
+A two-way table counts how often each combination of two categorical variables occurs. Here we cross `line_calling` with `tour`.
+
+```{r}
+lc |>
+  count(tour, line_calling) |>
+  pivot_wider(names_from = line_calling, values_from = n, values_fill = 0)
+```
+
+This raw table mixes the `unknown` rows in with the rest, which makes the tours hard to compare. A cleaner comparison uses only the rows where the line-calling value is known, and the yes-or-no `full_elc` variable.
+
+```{r}
+known_lc <- lc |> filter(known)
+
+tour_tab <- known_lc |>
+  count(tour, full_elc) |>
+  pivot_wider(names_from = full_elc, values_from = n, values_fill = 0) |>
+  rename(not_full = `FALSE`, full = `TRUE`) |>
+  mutate(total = not_full + full,
+         pct_full = round(100 * full / total, 1))
+
+tour_tab
+```
+
+Read the `pct_full` column. Among events with a known value, the ATP had the highest share of full electronic calling. The WTA was lower, and the combined Grand Slam events lower still. The ATP moved first and fastest.
+
+::: {.callout-note title="Exercise 1"}
+Using the table above, answer:
+
+a. What proportion of ATP events with a known value used full electronic calling? What about WTA events?
+
+b. These are column-style proportions, computed within each tour. Why is comparing counts alone (the `full` column) misleading here? Hint: look at the `total` column.
+
+c. The `team` row has a total of 1. Why should you be careful drawing a conclusion about team events from this data?
+:::
+
+```{r}
+#| code-summary: "Exercise 1 answer"
+# a. Shares of full electronic calling among known rows, by tour:
+tour_tab |> select(tour, full, total, pct_full)
+# ATP is about 64.8%, WTA about 43.6%, combined (Grand Slams) about 35.9%.
+#
+# b. The tours have very different totals (ATP 105, WTA 55, combined 39, team 1).
+#    A raw count favours the tour with more events. Proportions put them on the
+#    same footing.
+#
+# c. The team row rests on a single known event, so its 100% is one observation,
+#    not a reliable rate.
+```
+
+We can test whether the share of full electronic calling is associated with the tour. Because the `team` group has only one known row, we drop it for the test and compare the three main groups.
+
+```{r}
+chisq_data <- known_lc |>
+  filter(tour != "team") |>
+  mutate(tour = factor(tour))
+
+tab <- table(chisq_data$full_elc, chisq_data$tour)
+tab
+chisq.test(tab)
+```
+
+::: {.callout-note title="Exercise 2"}
+a. State the null and alternative hypotheses for this chi-square test of association, in words.
+
+b. Report the test statistic, the degrees of freedom and the p-value from the output.
+
+c. What do you conclude about whether adoption of full electronic calling differed by tour? What is one reason to be cautious, given how the data was collected?
+:::
+
+```{r}
+#| code-summary: "Exercise 2 answer"
+# a. H0: whether an event uses full electronic calling is independent of the tour.
+#    Ha: the two are associated (the share differs by tour).
+#
+# b. The output shows about X-squared = 12.3 on 2 degrees of freedom,
+#    with a p-value near 0.002.
+#
+# c. The small p-value is strong evidence that the share differs by tour, which
+#    fits the ATP leading. Caution: many rows are inferred from tour-wide rules,
+#    and the tours differ in how completely their events are documented, so some
+#    of the gap could reflect the record rather than the courts.
+```
+
+# Part 2: The adoption curve over time
+
+An adoption curve plots the share of a group that has taken something up, over time. Here it is the share of events on full electronic calling, season by season.
+
+First, the tempting version: the share across all rows in each season.
+
+```{r}
+all_rows_curve <- lc |>
+  group_by(season) |>
+  summarise(share_all = mean(full_elc), .groups = "drop")
+
+all_rows_curve
+```
+
+```{r}
+#| fig-cap: "Share of all rows on full electronic calling, by season. The dip around 2022 to 2024 is suspicious."
+#| fig-width: 7
+#| fig-height: 4
+ggplot(all_rows_curve, aes(season, share_all)) +
+  geom_line() +
+  geom_point() +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "Season", y = "Share on full electronic calling (all rows)") +
+  theme_minimal()
+```
+
+That curve rises, then seems to fall back around 2022 to 2024, then rises again. Did tennis really abandon electronic calling for three years and then return to it? That is not what happened. Those seasons simply have many `unknown` rows, and an unknown row is counted as "not full electronic calling" when we average over all rows. The dip is an artifact of missing data.
+
+Now the honest version: the share among rows where the value is known.
+
+```{r}
+known_curve <- lc |>
+  filter(known) |>
+  group_by(season) |>
+  summarise(share_known = mean(full_elc), n_known = n(), .groups = "drop")
+
+known_curve
+```
+
+```{r}
+#| fig-cap: "Share of events on full electronic calling among rows with a known value, by season."
+#| fig-width: 7
+#| fig-height: 4
+ggplot(known_curve, aes(season, share_known)) +
+  geom_line() +
+  geom_point() +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "Season", y = "Share on full electronic calling (known rows)") +
+  theme_minimal()
+```
+
+Among known rows the curve rises steadily, from about 4% in 2017 to about 97% in 2026, with the big jump around 2020 and 2021. That matches the history: the tours moved to electronic calling during and just after the pandemic, when reducing people on court was itself a goal.
+
+::: {.callout-note title="Exercise 3"}
+a. From the `known_curve` table, what was the share of full electronic calling in 2017? In 2026?
+
+b. The two plots tell different stories for 2022 to 2024. Explain, in one or two sentences, why the all-rows plot dips there and the known-rows plot does not.
+
+c. Which plot would you show a reader, and what would you tell them about the rows you left out?
+:::
+
+```{r}
+#| code-summary: "Exercise 3 answer"
+# a. About 4.2% in 2017 and about 97.3% in 2026 (the share_known column).
+#
+# b. 2022 to 2024 have many unknown rows. In the all-rows average an unknown
+#    counts as "not full electronic", which drags the share down. Dropping the
+#    unknown rows removes that false dip.
+#
+# c. Show the known-rows curve, but say plainly how many rows were unknown in
+#    each season, so the reader knows the later years before 2025 rest on fewer
+#    events.
+```
+
+# Part 3: What to do with the missing rows
+
+The `unknown` rows are missing data: we do not know how those events called their lines. Dropping them, as we just did, is one choice. It is called a complete-case analysis. It is defensible, but it quietly assumes the known rows stand in for the unknown ones.
+
+A good habit is to ask how much the answer could move if that assumption is wrong. We do this with a sensitivity analysis: recompute the result under the extreme assumptions and see how wide the range is.
+
+Take one season, 2024, and compute its share of full electronic calling three ways.
+
+```{r}
+season_bounds <- function(data, yr) {
+  d <- data |> filter(season == yr)
+  n       <- nrow(d)
+  n_elc   <- sum(d$full_elc)
+  n_unk   <- sum(!d$known)
+  n_known <- n - n_unk
+  tibble(
+    season        = yr,
+    n_rows        = n,
+    n_known       = n_known,
+    n_full        = n_elc,
+    n_unknown     = n_unk,
+    complete_case = n_elc / n_known,          # unknowns dropped
+    lower_bound   = n_elc / n,                 # every unknown is NOT full elc
+    upper_bound   = (n_elc + n_unk) / n        # every unknown IS full elc
+  )
+}
+
+season_bounds(lc, 2024)
+```
+
+In 2024 the three answers are very different. Drop the unknowns and the share is about 62%. Assume every unknown event did not use full electronic calling and it is about 34%. Assume every unknown event did and it is about 79%. The honest statement is "somewhere between 34% and 79%", which is a wide range built on 13 missing rows out of 29.
+
+Now the same for 2026.
+
+```{r}
+season_bounds(lc, 2026)
+```
+
+::: {.callout-note title="Exercise 4"}
+a. Write the 2024 share as a single range, from the lower bound to the upper bound. How many percentage points wide is it?
+
+b. Do the same for 2026. Why is the 2026 range so much narrower?
+
+c. A reporter asks you for "the percentage of top tennis events using electronic line calling in 2024". Give an answer you could defend in one sentence.
+:::
+
+```{r}
+#| code-summary: "Exercise 4 answer"
+# a. 2024 runs from about 34% to about 79%, a spread of roughly 45 percentage
+#    points.
+#
+# b. 2026 has only 1 unknown row out of 38, so the bounds barely move: about 95%
+#    to 97%. The fewer the missing rows, the tighter the range.
+#
+# c. "In 2024 at least a third and as many as four in five of the top events used
+#    full electronic calling; the record for that season is incomplete, so a
+#    single exact figure would overstate what we know."
+```
+
+::: {.callout-note title="Exercise 5"}
+Build a table of the bounds for every season from 2017 to 2026. Then plot the complete-case curve with the lower and upper bounds around it. Which seasons are well pinned down, and which are not?
+:::
+
+```{r}
+#| code-summary: "Exercise 5 answer"
+#| fig-width: 7
+#| fig-height: 4
+all_bounds <- map_dfr(sort(unique(lc$season)), \(yr) season_bounds(lc, yr))
+all_bounds |> select(season, complete_case, lower_bound, upper_bound)
+
+ggplot(all_bounds, aes(season)) +
+  geom_ribbon(aes(ymin = lower_bound, ymax = upper_bound), alpha = 0.2) +
+  geom_line(aes(y = complete_case)) +
+  geom_point(aes(y = complete_case)) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "Season",
+       y = "Share on full electronic calling",
+       subtitle = "Line: complete case. Band: bounds from the unknown rows.") +
+  theme_minimal()
+# The band is narrow at the ends (2017 to 2019, and 2026) and wide in the middle
+# seasons, where the unknown rows pile up. The trend is clear even so: the share
+# rises to near-universal by 2025.
+```
+
+# Conclusion
+
+You measured how fast electronic line calling replaced human line judges in top tennis. Two-way tables and proportions showed the ATP moving first, and a chi-square test backed the difference between the tours. A time plot drew the adoption curve, rising from almost nothing in 2017 to near-universal by 2026.
+
+The real lesson is in the gaps. A dataset that marks its own uncertainty lets you ask how much your answer leans on the rows you cannot verify. The complete-case curve was clear, but the sensitivity analysis showed that single-season figures in the middle years rest on thin evidence. Reporting a range, and saying how many rows were missing, is more honest than a tidy single number. As the dataset's own rule puts it, a wrong row is worse than a blank one.
+
+# References
+
+Live Tennis API (2026). *Electronic line calling in professional tennis, by tournament and season*. Version 1.0.1. Zenodo. <https://doi.org/10.5281/zenodo.24181456>
+
+Source repository, method and known gaps: <https://github.com/livetennisapi/tennis-line-calling>. Overview: <https://livetennisapi.com/data/tennis-line-calling>.
+
+Data available under the Creative Commons Attribution 4.0 license (CC BY 4.0).
+
+## How to cite this module
+
+Live Tennis API (2026, December 17). *Two-Way Tables, Adoption Curves and Missing Data: Electronic Line Calling in Tennis*. The SCORE Network.
